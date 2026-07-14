@@ -1,6 +1,11 @@
 import dbConnect from '../../lib/mongodb';
 import Lead from '../../lib/models/Lead';
 
+// This route needs to run on-request (not prerendered at build time)
+// since it writes to MongoDB. Required because astro.config.mjs uses
+// output: 'hybrid', which prerenders everything by default.
+export const prerender = false;
+
 export const POST = async ({ request }) => {
   try {
     const data = await request.formData();

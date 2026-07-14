@@ -2,7 +2,11 @@
   command = "npm run build"
   publish = "dist"
 
-[[redirects]]
-  from = "/*"
-  to = "/index.html"
-  status = 200
+# No custom SPA catch-all redirect here: the @astrojs/netlify adapter
+# generates its own routing/functions config on build. A blanket
+# "/* -> /index.html" redirect would swallow requests to /api/*
+# before Netlify Functions ever sees them.
+
+# Manual Netlify Functions (scheduled invoice automation).
+[functions]
+  directory = "netlify/functions"
