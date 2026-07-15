@@ -1,14 +1,13 @@
 import nodemailer from 'nodemailer';
-
-const env = import.meta.env ?? process.env;
+import { getEnv } from './env.js';
 
 let transporter = null;
 
 function getTransporter() {
   if (transporter) return transporter;
 
-  const user = env.GMAIL_USER;
-  const pass = env.GMAIL_APP_PASSWORD;
+  const user = getEnv('GMAIL_USER');
+  const pass = getEnv('GMAIL_APP_PASSWORD');
 
   if (!user || !pass) {
     throw new Error(
@@ -26,15 +25,9 @@ function getTransporter() {
 
 /**
  * שולח מייל לרו"ח עם צירוף (אם קיים) של PDF.
- * משמש גם ע"י חלק א' (חשבונית מתשלום באתר) וגם ע"י חלק ב' (חשבוניות ספקים).
- *
- * @param {Object} params
- * @param {string} params.subject
- * @param {string} params.text
- * @param {{filename: string, content: Buffer}[]} [params.attachments]
  */
 export async function sendToAccountant({ subject, text, attachments = [] }) {
-  const to = env.ACCOUNTANT_EMAIL;
+  const to = getEnv('ACCOUNTANT_EMAIL');
   if (!to) {
     throw new Error('חסר ACCOUNTANT_EMAIL - יש להגדיר את כתובת המייל של הרו"ח ב-.env');
   }
@@ -42,7 +35,7 @@ export async function sendToAccountant({ subject, text, attachments = [] }) {
   const t = getTransporter();
 
   await t.sendMail({
-    from: env.GMAIL_USER,
+    from: getEnv('GMAIL_USER'),
     to,
     subject,
     text,

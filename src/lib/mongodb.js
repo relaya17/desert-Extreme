@@ -1,11 +1,7 @@
 import mongoose from 'mongoose';
+import { getEnv } from './env.js';
 
-// import.meta.env exists for Astro SSR; process.env for Netlify Functions.
-const MONGODB_URI = import.meta.env?.MONGODB_URI ?? process.env.MONGODB_URI;
-
-if (!MONGODB_URI) {
-  throw new Error('Please define the MONGODB_URI environment variable inside .env');
-}
+// נקרא בתוך dbConnect (לא בזמן import) כדי לא לשבור build כש-env חסר.
 
 /**
  * Global is used here to maintain a cached connection across hot reloads
@@ -19,6 +15,11 @@ if (!cached) {
 }
 
 async function dbConnect() {
+  const MONGODB_URI = getEnv('MONGODB_URI');
+  if (!MONGODB_URI) {
+    throw new Error('Please define the MONGODB_URI environment variable inside .env');
+  }
+
   if (cached.conn) {
     return cached.conn;
   }

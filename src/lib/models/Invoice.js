@@ -1,15 +1,22 @@
 import mongoose from 'mongoose';
 
 /**
- * חשבונית שנוצרה אוטומטית בעקבות תשלום מוצלח באתר (Stripe -> Green Invoice -> רו"ח).
+ * חשבונית במערכת – ממקורות: תשלום Stripe, סנכרון Green Invoice, או מייל.
  *
- * stripeSessionId הוא ה-idempotency key: אם Stripe שולח את אותו webhook פעמיים
- * (זה קורה - Stripe עושה retry אם לא קיבל 200 בזמן), לא ניצור חשבונית כפולה.
+ * דה־דופליקציה:
+ *  - stripe: stripeSessionId
+ *  - green_invoice / sync: greenInvoiceId
  */
 const InvoiceSchema = new mongoose.Schema({
+  source: {
+    type: String,
+    enum: ['stripe', 'email', 'green_invoice'],
+    default: 'stripe',
+    index: true,
+  },
   stripeSessionId: {
     type: String,
-    required: true,
+    sparse: true,
     unique: true,
     index: true,
   },
@@ -20,9 +27,6 @@ const InvoiceSchema = new mongoose.Schema({
   currency: String,
   description: String,
 
-  // pending: נוצרה רשומה אבל עדיין מטפלים (או שהתהליך נכשל ויש לנסות שוב)
-  // completed: חשבונית נוצרה ב-Green Invoice ונשלחה לרו"ח בהצלחה
-  // failed: ניסיון קודם נכשל (ר' errorMessage) - ה-webhook הבא עבור אותו session ינסה שוב
   status: {
     type: String,
     enum: ['pending', 'completed', 'failed'],
@@ -30,7 +34,12 @@ const InvoiceSchema = new mongoose.Schema({
   },
   errorMessage: String,
 
-  greenInvoiceId: String,
+  greenInvoiceId: {
+    type: String,
+    sparse: true,
+    unique: true,
+    index: true,
+  },
   greenInvoiceNumber: Number,
   greenInvoiceUrl: String,
   sentToAccountantAt: Date,

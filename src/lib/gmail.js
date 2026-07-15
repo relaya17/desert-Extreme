@@ -1,17 +1,14 @@
 import { google } from 'googleapis';
-
-const env = import.meta.env ?? process.env;
-
-const LABEL_NAME = env.GMAIL_SUPPLIER_LABEL || 'ספקים';
+import { getEnv } from './env.js';
 
 /**
  * מחזיר לקוח Gmail API מאומת דרך OAuth2 (refresh token קבוע, שהופק פעם אחת
  * בעזרת scripts/get-gmail-refresh-token.mjs).
  */
 function getGmailClient() {
-  const clientId = env.GMAIL_OAUTH_CLIENT_ID;
-  const clientSecret = env.GMAIL_OAUTH_CLIENT_SECRET;
-  const refreshToken = env.GMAIL_OAUTH_REFRESH_TOKEN;
+  const clientId = getEnv('GMAIL_OAUTH_CLIENT_ID');
+  const clientSecret = getEnv('GMAIL_OAUTH_CLIENT_SECRET');
+  const refreshToken = getEnv('GMAIL_OAUTH_REFRESH_TOKEN');
 
   if (!clientId || !clientSecret || !refreshToken) {
     throw new Error(
@@ -25,23 +22,23 @@ function getGmailClient() {
   return google.gmail({ version: 'v1', auth: oAuth2Client });
 }
 
+function getSupplierLabelName() {
+  return getEnv('GMAIL_SUPPLIER_LABEL', 'ספקים');
+}
+
 /**
  * מוצא הודעות חדשות בתווית הספקים שיש להן צרופת PDF.
- * הזיהוי הוא שילוב: תווית ייעודית (שהמשתמש מתייג אליה ידנית מיילים של ספקים)
- * + סינון על צרופת PDF, כדי לא "ללכוד" מיילים לא רלוונטיים שבטעות יגיעו לתווית.
- *
- * @param {Object} params
- * @param {number} [params.afterTimestamp] - מילישניות; אם לא מסופק, סורק הכל
  */
 export async function listNewSupplierMessages({ afterTimestamp } = {}) {
   const gmail = getGmailClient();
+  const labelName = getSupplierLabelName();
 
   const labelsRes = await gmail.users.labels.list({ userId: 'me' });
-  const label = labelsRes.data.labels?.find((l) => l.name === LABEL_NAME);
+  const label = labelsRes.data.labels?.find((l) => l.name === labelName);
 
   if (!label) {
     throw new Error(
-      `לא נמצאה תווית בשם "${LABEL_NAME}" בג'ימייל - יש ליצור אותה ידנית ב-Gmail ולתייג אליה מיילים של ספקים (או לשנות את GMAIL_SUPPLIER_LABEL בהתאם)`
+      `לא נמצאה תווית בשם "${labelName}" בג'ימייל - יש ליצור אותה ידנית ב-Gmail ולתייג אליה מיילים של ספקים (או לשנות את GMAIL_SUPPLIER_LABEL בהתאם)`
     );
   }
 
@@ -60,7 +57,7 @@ export async function listNewSupplierMessages({ afterTimestamp } = {}) {
 }
 
 /**
- * שולף הודעה מלאה + רשימת הצרופות שלה (filename, attachmentId, mimeType).
+ * שולף הודעה מלאה + רשימת הצרופות שלה.
  */
 export async function getMessageWithAttachments(messageId) {
   const gmail = getGmailClient();
@@ -109,6 +106,5 @@ export async function downloadAttachment(messageId, attachmentId) {
     id: attachmentId,
   });
 
-  // Gmail מחזיר את הצרופה ב-base64url (RFC 4648 §5), לא base64 רגיל.
   return Buffer.from(res.data.data, 'base64url');
 }

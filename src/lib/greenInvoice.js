@@ -5,33 +5,30 @@
  *  - אימות: POST /v1/account/token עם { id, secret } -> ה-JWT חוזר ב-header בשם
  *    X-Authorization-Bearer (לא בגוף התשובה!).
  *  - יצירת מסמך: POST /v1/documents עם Authorization: Bearer <token>.
+ *  - חיפוש: POST /v1/documents/search
  *  - קישור הורדה: GET /v1/documents/{id}/download/links.
- *
- * env.GREEN_INVOICE_ENV קובע sandbox מול production. יש לבדוק מול הסביבה
- * (Sandbox) לפני מעבר לחיוב אמיתי של לקוחות.
  */
 
-const env = import.meta.env ?? process.env;
+import { getEnv } from './env.js';
 
-const GREEN_INVOICE_ENV = env.GREEN_INVOICE_ENV || 'sandbox';
+const GREEN_INVOICE_ENV = getEnv('GREEN_INVOICE_ENV', 'sandbox');
 
 const BASE_URL =
   GREEN_INVOICE_ENV === 'production'
     ? 'https://api.greeninvoice.co.il/api/v1'
     : 'https://sandbox.d.greeninvoice.co.il/api/v1';
 
-// קודי enum רשמיים של Green Invoice (מאומתים מול ה-SDK הרשמי):
-// https://github.com/yanivps/green-invoice (models.py)
+// קודי enum רשמיים של Green Invoice
 export const DOCUMENT_TYPE = {
   TAX_INVOICE: 305, // חשבונית מס
-  TAX_INVOICE_RECEIPT: 320, // חשבונית מס / קבלה - הסוג שבו נשתמש (התשלום כבר בוצע ב-Stripe)
+  TAX_INVOICE_RECEIPT: 320, // חשבונית מס / קבלה
   RECEIPT: 400, // קבלה
 };
 
 export const INCOME_VAT_TYPE = {
-  DEFAULT: 0, // מע"מ יתווסף לפי סוג העסק
-  INCLUDED: 1, // מע"מ כלול במחיר - זה המצב שלנו (הסכום מ-Stripe הוא הסכום הסופי שהלקוח שילם)
-  EXEMPT: 2, // פטור ממע"מ (עוסק פטור)
+  DEFAULT: 0,
+  INCLUDED: 1, // מע"מ כלול במחיר (סכום Stripe הוא הסכום הסופי)
+  EXEMPT: 2,
 };
 
 export const PAYMENT_TYPE = {
@@ -46,19 +43,13 @@ export const PAYMENT_TYPE = {
 let cachedToken = null;
 let cachedTokenExpiresAt = 0;
 
-/**
- * מאמת מול Green Invoice ומחזיר JWT bearer token.
- * שומר במטמון בזיכרון התהליך למשך 10 דקות כדי לא לפתוח session חדש בכל בקשה
- * (ה-Netlify Function/Astro route חי לרוב רק לכמה שניות, אז זה עוזר בעיקר
- * במקרה של כמה מסמכים שנוצרים באותה הרצה).
- */
 async function getToken() {
   if (cachedToken && Date.now() < cachedTokenExpiresAt) {
     return cachedToken;
   }
 
-  const apiKeyId = env.GREEN_INVOICE_API_KEY_ID;
-  const apiKeySecret = env.GREEN_INVOICE_API_KEY_SECRET;
+  const apiKeyId = getEnv('GREEN_INVOICE_API_KEY_ID');
+  const apiKeySecret = getEnv('GREEN_INVOICE_API_KEY_SECRET');
 
   if (!apiKeyId || !apiKeySecret) {
     throw new Error(
@@ -82,7 +73,6 @@ async function getToken() {
   }
 
   cachedToken = token;
-  // אין תיעוד רשמי לזמן תפוגה מדויק - שומרים במטמון ל-10 דקות בלבד ליתר ביטחון.
   cachedTokenExpiresAt = Date.now() + 10 * 60 * 1000;
 
   return token;
@@ -114,16 +104,7 @@ async function greenInvoiceRequest(method, path, body) {
 }
 
 /**
- * יוצר מסמך "חשבונית מס / קבלה" (type 320) - מתאים למקרה שלנו כי התשלום
- * כבר בוצע דרך Stripe, אז המסמך הוא גם חשבונית וגם אישור תשלום ביחד.
- *
- * @param {Object} params
- * @param {string} params.clientName
- * @param {string} [params.clientEmail]
- * @param {number} params.amount - סכום סופי ששולם (כולל מע"מ), ביחידות שלמות (למשל 350 ולא אגורות)
- * @param {string} [params.currency] - ברירת מחדל ILS
- * @param {string} params.description - תיאור החבילה/השירות
- * @returns {Promise<{id: string, number: number, url: {origin: string, he: string, en: string}}>}
+ * יוצר מסמך "חשבונית מס / קבלה" (type 320).
  */
 export async function createInvoiceReceipt({
   clientName,
@@ -141,9 +122,6 @@ export async function createInvoiceReceipt({
     client: {
       name: clientName,
       emails: clientEmail ? [clientEmail] : undefined,
-      // add: false -> לא יוצר רשומת לקוח קבועה ברשימת הלקוחות של Green Invoice
-      // (מתאים ללקוחות "חד פעמיים" של אתר טיולים). אפשר לשנות ל-true אם רוצים
-      // שכל לקוח יישמר גם כרשומת Client נפרדת.
       add: false,
     },
     income: [
@@ -169,8 +147,28 @@ export async function createInvoiceReceipt({
 }
 
 /**
+ * מחפש מסמכים ב-Green Invoice.
+ * @param {Object} [filters]
+ * @param {number} [filters.page]
+ * @param {number} [filters.pageSize]
+ * @param {string} [filters.fromDate] - YYYY-MM-DD
+ * @param {string} [filters.toDate] - YYYY-MM-DD
+ * @param {number[]} [filters.type]
+ */
+export async function searchDocuments(filters = {}) {
+  const body = {
+    page: filters.page ?? 1,
+    pageSize: filters.pageSize ?? 50,
+  };
+  if (filters.fromDate) body.fromDate = filters.fromDate;
+  if (filters.toDate) body.toDate = filters.toDate;
+  if (filters.type) body.type = filters.type;
+
+  return greenInvoiceRequest('POST', '/documents/search', body);
+}
+
+/**
  * מחזיר קישורי הורדה (PDF) עבור מסמך קיים.
- * @param {string} documentId
  */
 export async function getDocumentDownloadLink(documentId) {
   return greenInvoiceRequest('GET', `/documents/${documentId}/download/links`);

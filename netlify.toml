@@ -7,6 +7,8 @@
 # "/* -> /index.html" redirect would swallow requests to /api/*
 # before Netlify Functions ever sees them.
 
-# Manual Netlify Functions (scheduled invoice automation).
+# Manual Netlify Functions (scheduled invoice automation):
+#   scan-supplier-invoices.mjs – Gmail supplier PDFs → accountant
+#   sync-green-invoices.mjs    – Green Invoice search → Mongo + accountant
 [functions]
   directory = "netlify/functions"

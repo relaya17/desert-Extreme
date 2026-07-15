@@ -3,13 +3,14 @@ import dbConnect from '../../lib/mongodb';
 import Invoice from '../../lib/models/Invoice';
 import { createInvoiceReceipt, getDocumentDownloadLink } from '../../lib/greenInvoice';
 import { sendToAccountant } from '../../lib/mailer';
+import { getEnv } from '../../lib/env';
 
 // כמו contact.js - חייב לרוץ on-request ולא להיות מקובע בזמן build,
 // כי הוא כותב ל-MongoDB ומאמת חתימה של בקשה נכנסת.
 export const prerender = false;
 
-const stripe = new Stripe(import.meta.env.STRIPE_SECRET_KEY);
-const webhookSecret = import.meta.env.STRIPE_WEBHOOK_SECRET;
+const stripe = new Stripe(getEnv('STRIPE_SECRET_KEY'));
+const webhookSecret = getEnv('STRIPE_WEBHOOK_SECRET');
 
 /**
  * Webhook של Stripe: מאזין ל-checkout.session.completed (נוצר גם ע"י Payment
@@ -69,6 +70,7 @@ export const POST = async ({ request }) => {
     if (invoiceDoc) {
       invoiceDoc.status = 'pending';
       invoiceDoc.errorMessage = undefined;
+      invoiceDoc.source = invoiceDoc.source || 'stripe';
       invoiceDoc.customerName = customerName;
       invoiceDoc.customerEmail = customerEmail;
       invoiceDoc.customerPhone = customerPhone;
@@ -77,6 +79,7 @@ export const POST = async ({ request }) => {
       invoiceDoc.description = description;
     } else {
       invoiceDoc = new Invoice({
+        source: 'stripe',
         stripeSessionId: session.id,
         customerName,
         customerEmail,
