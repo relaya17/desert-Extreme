@@ -3,6 +3,9 @@ node_modules
 dist
 .astro
 
+# Netlify local/build output (never commit)
+.netlify
+
 # VS Code
 .vscode
 .history
